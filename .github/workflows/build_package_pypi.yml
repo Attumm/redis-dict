@@ -12,7 +12,7 @@ jobs:
   build-and-test:
     services:
       redis:
-        image: redis
+        image: redis:8.10.3
         ports:
           - 6379:6379
 
