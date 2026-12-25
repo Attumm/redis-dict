@@ -529,6 +529,9 @@ class TestAsyncRedisDict(unittest.IsolatedAsyncioTestCase):
             await keep_dic.set_item("fresh_key", "val")
             self.assertIsNotNone(await keep_dic.get_ttl("fresh_key"))
 
+            self.assertEqual(await keep_dic.setdefault("new_default", "value"), "value")
+            self.assertIsNotNone(await keep_dic.get_ttl("new_default"))
+
             self.assertEqual(await keep_dic.setdefault("k", "ignored"), "v2")
             sd_ttl = await keep_dic.get_ttl("k")
             self.assertIsNotNone(sd_ttl)
