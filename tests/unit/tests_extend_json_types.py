@@ -684,11 +684,14 @@ class TestJsonDepthAndWidthBoundaries(unittest.TestCase):
         self.assertEqual(dec_dict, leaf)
         self.assertEqual(dec_list, leaf)
 
-        too_deep = "x"
-        for _ in range(over_depth):
-            too_deep = {"k": too_deep}
-        with self.assertRaises(RecursionError):
-            encode_json(too_deep)
+        if sys.version_info < (3, 14):
+            # Python 3.8-3.11 cap C _json at sys.getrecursionlimit(); 3.12-3.13 cap at C_RECURSION_LIMIT.
+            # Python 3.14+ uses OS thread stack byte bounds (RLIMIT_STACK), which vary by CPU/OS.
+            too_deep = "x"
+            for _ in range(over_depth):
+                too_deep = {"k": too_deep}
+            with self.assertRaises(RecursionError):
+                encode_json(too_deep)
 
         if sys.version_info < (3, 12):
             old_limit = sys.getrecursionlimit()
@@ -743,11 +746,12 @@ class TestJsonDepthAndWidthBoundaries(unittest.TestCase):
             res_tup = res_tup[0]
         self.assertEqual((res_int, res_dunder, res_ord, res_def, res_tup), ("leaf",) * 5)
 
-        over_ord = "leaf"
-        for _ in range(over_depth):
-            over_ord = OrderedDict([("k", over_ord)])
-        with self.assertRaises(RecursionError):
-            encode_json(over_ord)
+        if sys.version_info < (3, 14):
+            over_ord = "leaf"
+            for _ in range(over_depth):
+                over_ord = OrderedDict([("k", over_ord)])
+            with self.assertRaises(RecursionError):
+                encode_json(over_ord)
 
     def test_depth_boundary_custom_inside_custom_composition_depths_and_recursion_guard(self):
         """Boundary: custom-in-custom works at depth 0, 1, 6 (JSON) and 50 (linear), raising RecursionError on cycle."""

@@ -1777,12 +1777,13 @@ class TestRedisDictExtendTypesExhaustiveMatrix(unittest.TestCase):
         self.assertEqual(cur_ord, leaf)
         self.assertEqual(cur_tup, leaf)
 
-        too_deep = defaultdict(type(None), {"k": leaf})
-        for _ in range(over_depth):
-            too_deep = defaultdict(type(None), {"k": too_deep})
-        with self.assertRaises(RecursionError):
-            self.dic["too_deep_dd"] = too_deep
-        self.assertNotIn("too_deep_dd", self.dic)
+        if sys.version_info < (3, 14):
+            too_deep = defaultdict(type(None), {"k": leaf})
+            for _ in range(over_depth):
+                too_deep = defaultdict(type(None), {"k": too_deep})
+            with self.assertRaises(RecursionError):
+                self.dic["too_deep_dd"] = too_deep
+            self.assertNotIn("too_deep_dd", self.dic)
 
     def test_cycles_across_all_topologies_raise_value_error_and_shared_key_value_dags_succeed(self):
         """Cycles across plain/tagged dict, OrderedDict, defaultdict, and multi-hop fail without writing to Redis."""
