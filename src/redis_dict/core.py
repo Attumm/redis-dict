@@ -9,7 +9,8 @@ from redis import StrictRedis
 from redis.exceptions import ResponseError
 
 from .type_management import SENTINEL, EncodeFuncType, DecodeFuncType, EncodeType, DecodeType
-from .type_management import _create_default_encode, _create_default_decode, _default_decoder
+from .type_management import _create_default_encode, _create_default_decode, _wrap_typed_encode
+from .type_management import _decode_top_level, _encode_top_level, _is_registered_type
 from .type_management import encoding_registry as enc_reg
 from .type_management import decoding_registry as dec_reg
 
@@ -130,8 +131,7 @@ class RedisDict:
         Returns:
             bool: True if the input value is valid, False otherwise.
         """
-        store_type = type(value).__name__
-        if store_type == "str":
+        if isinstance(value, str):
             return len(value) < self._max_string_size
         return True
 
@@ -148,14 +148,14 @@ class RedisDict:
             str: The formatted value with the type and encoded representation of the value.
         """
         store_type = type(value).__name__
-        if store_type not in self.decoding_registry:
+        if not _is_registered_type(value, self.encoding_registry, self.decoding_registry):
             raise ValueError(
                 f"Type '{store_type}' is not supported by RedisDict. Register it first:\n"
                 f"    d.extends_type({store_type}, encode=..., decode=...)\n"
                 f"or give {store_type} an `encode` method and a `decode` classmethod "
                 f"and call d.extends_type({store_type})."
             )
-        encoded_value = self.encoding_registry.get(store_type, lambda x: x)(value)  # type: ignore
+        encoded_value = _encode_top_level(store_type, value, self.encoding_registry, self.decoding_registry)
         return f'{store_type}{self.key_delimiter}{encoded_value}'
 
     def _store_set(self, formatted_key: str, formatted_value: str) -> None:
@@ -217,7 +217,7 @@ class RedisDict:
             Any: The transformed Python object.
         """
         type_, value = result.split(self.key_delimiter, 1)
-        return self.decoding_registry.get(type_, _default_decoder)(value)
+        return _decode_top_level(type_, value, self.encoding_registry, self.decoding_registry)
 
     def new_type_compliance(
             self,
@@ -306,29 +306,28 @@ class RedisDict:
             decoding_method_name (str, optional): Name of decoding method of the class for redis-dict custom types.
 
         Raises:
-            NotImplementedError
+            ValueError: If the class name contains `key_delimiter`.
 
         Note:
-            You can check for compliance of a class separately using the `new_type_compliance` method:
-
+            You can check for compliance of a class separately using the `new_type_compliance` method.
             This method raises a NotImplementedError if either `encode` or `decode` is `None`
             and the class does not implement the corresponding method.
         """
-
         if encode is None or decode is None:
             encode_method_name = encoding_method_name or self.custom_encode_method
             if encode is None:
                 self.new_type_compliance(class_type, encode_method_name=encode_method_name)
                 encode = _create_default_encode(encode_method_name)
-
             if decode is None:
                 decode_method_name = decoding_method_name or self.custom_decode_method
                 self.new_type_compliance(class_type, decode_method_name=decode_method_name)
                 decode = _create_default_decode(class_type, decode_method_name)
 
         type_name = class_type.__name__
+        if self.key_delimiter in type_name:
+            raise ValueError(f"Type name {type_name!r} cannot contain key_delimiter {self.key_delimiter!r}.")
         self.decoding_registry[type_name] = decode
-        self.encoding_registry[type_name] = encode
+        self.encoding_registry[type_name] = _wrap_typed_encode(class_type, encode)
 
     def __eq__(self, other: Any) -> bool:
         """
